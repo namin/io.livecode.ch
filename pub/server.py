@@ -32,6 +32,7 @@ import re
 import requests
 import base64
 import json
+import edit_support
 
 def dkr_base_img():
     return DKR_BASE_IMAGE
@@ -109,11 +110,19 @@ def github_defaults_url(user, repo):
     return 'https://api.github.com/repos/%s/%s/contents/.io.livecode.ch/defaults.json' % (user, repo)
 
 def github_site_index_url(user, repo, subdir):
-    if subdir:
-        subdir += '/'
-    else:
-        subdir = ""
-    return 'https://api.github.com/repos/%s/%s/contents/.io.livecode.ch/_site/%sindex.html' % (user, repo, subdir)
+    norm = edit_support.normalize_subdir(subdir)
+    if norm:
+        norm += '/'
+    return 'https://api.github.com/repos/%s/%s/contents/.io.livecode.ch/_site/%sindex.html' % (user, repo, norm)
+
+def github_default_branch(user, repo):
+    try:
+        r = requests.get('https://api.github.com/repos/%s/%s' % (user, repo), headers=github_headers)
+        if r.status_code == 200:
+            return r.json().get('default_branch', 'master') or 'master'
+    except Exception:
+        pass
+    return 'master'
 
 def github_content(r):
     return base64.b64decode(r.json()['content']).decode('utf-8')
@@ -165,8 +174,12 @@ def www_github_repl(user, repo, content_url=''):
     return render_template('repl.html', user=user, repo=repo, content=content, language=j_defaults.get('language'))
 
 @app.route("/learn/<user>/<repo>")
-@app.route('/learn/<user>/<repo>/<subdir>')
+@app.route('/learn/<user>/<repo>/<path:subdir>')
 def www_github_learn(user, repo, subdir=None):
+    try:
+        subdir = edit_support.normalize_subdir(subdir) or None
+    except ValueError as e:
+        raise UserError(user, repo, status_code=400, ctx='with invalid page path', err=str(e))
     j_defaults = fetch_defaults(user, repo)
     r_index = requests.get(github_site_index_url(user, repo, subdir), headers=github_headers)
     if r_index.status_code != 200:
@@ -175,6 +188,38 @@ def www_github_learn(user, repo, subdir=None):
         return render_template_string(github_content(r_index), user=user, repo=repo, language=j_defaults.get('language'))
     except TemplateSyntaxError as e:
         raise UserError(user, repo, ctx='while rendering <a href="%s">the site index</a>' % github_site_index_src_link(user, repo), err=str(e))
+
+@app.route("/edit/<user>/<repo>")
+@app.route("/edit/<user>/<repo>/<path:subdir>")
+def www_github_edit(user, repo, subdir=None):
+    try:
+        norm_subdir = edit_support.normalize_subdir(subdir)
+    except ValueError as e:
+        raise UserError(user, repo, status_code=400, ctx='with invalid page path', err=str(e))
+    j_defaults = fetch_defaults(user, repo)
+    r_index = requests.get(github_site_index_url(user, repo, norm_subdir), headers=github_headers)
+    is_new = False
+    if r_index.status_code == 200:
+        source = github_content(r_index)
+    elif r_index.status_code == 404:
+        source = edit_support.default_page_template(user, repo, norm_subdir)
+        is_new = True
+    else:
+        raise UserError(user, repo, 'error_site_not_found.html', r_index.status_code, subdir=norm_subdir)
+    branch = github_default_branch(user, repo)
+    language = j_defaults.get('language')
+    edit_config = edit_support.build_edit_config(
+        user=user,
+        repo=repo,
+        subdir=norm_subdir,
+        language=language,
+        source=source,
+        is_new=is_new,
+        mode='github',
+        default_branch=branch,
+        can_save_local=False,
+    )
+    return render_template('edit.html', user=user, repo=repo, language=language, edit_config=edit_config)
 
 @app.route("/api/run/<user>/<repo>", methods=['POST'])
 def github_run(user, repo):

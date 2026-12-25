@@ -15,7 +15,8 @@ Test your .io.livecode.ch/_site locally
 * `git clone https://github.com/<user>/<repo>.git`
 * `cd ../..` (back to `pub` directory)
 * `python local.py` (powered by [flask](http://flask.pocoo.org/) and [requests](http://docs.python-requests.org/en/latest/))
-* visit `http://localhost:5000/learn/<user>/<repo>`
+* visit `http://localhost:5000/` to browse discovered local repositories (cloned in `pub/templates/local`, alongside `io.livecode.ch`, or in `LOCAL_REPOS_DIR`)
+* visit `http://localhost:5000/learn/<user>/<repo>` to preview, or `http://localhost:5000/edit/<user>/<repo>` (and `/edit/<user>/<repo>/<subdir>`) to edit pages in the browser and save directly to disk, copy/download HTML, or open on GitHub
 * if you make code changes, refresh the server installation by visiting `http://io.livecode.ch/learn/<user>/<repo>?refresh=1`
 
 Development server-side installation steps

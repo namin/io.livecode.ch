@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Edit: {{ user }}/{{ repo }}{% if edit_config.subdir %}/{{ edit_config.subdir }}{% endif %} — io.livecode.ch</title>
+    <meta name="viewport" content="width=device-width">
+    <script src="//ajax.googleapis.com/ajax/libs/jquery/1.10.2/jquery.min.js"></script>
+    <script type="text/javascript" async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.2/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+    <link href="//netdna.bootstrapcdn.com/font-awesome/4.0.3/css/font-awesome.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/site.css" type="text/css" />
+    <link rel="stylesheet" href="/static/lib/CodeMirror/lib/codemirror.css" type="text/css" />
+    <link rel="stylesheet" href="/static/livecode.css" type="text/css" />
+    <link rel="stylesheet" href="/static/livecode-edit.css" type="text/css" />
+
+    <script src="/static/lib/CodeMirror/lib/codemirror.js"></script>
+    <script src="/static/lib/CodeMirror/mode/xml/xml.js"></script>
+    <script src="/static/lib/CodeMirror/mode/javascript/javascript.js"></script>
+    <script src="/static/lib/CodeMirror/mode/css/css.js"></script>
+    <script src="/static/lib/CodeMirror/mode/htmlmixed/htmlmixed.js"></script>
+    <script src="/static/lib/CodeMirror/mode/diff/diff.js"></script>
+    <script src="/static/lib/CodeMirror/mode/clike/clike.js"></script>
+    <script src="/static/lib/CodeMirror/mode/shell/shell.js"></script>
+    {% if language and language not in ['c', 'java', 'scala', 'null', 'xml', 'javascript', 'css', 'htmlmixed', 'diff', 'shell'] %}
+    <script src="/static/lib/CodeMirror/mode/{{ language }}/{{ language }}.js"></script>
+    {% endif %}
+  </head>
+  <body class="livecode-editor-body">
+
+    <header class="lc-toolbar" role="banner">
+      <div class="lc-toolbar-left">
+        {% if edit_config.mode == 'local' %}
+        <a class="lc-back-link" href="/" title="Local repository list"><i class="fa fa-home"></i></a>
+        {% endif %}
+        <a class="lc-back-link" id="lc-learn-link" href="{{ edit_config.learn_url }}" title="View /learn page"><i class="fa fa-arrow-left"></i> Learn</a>
+        <div class="lc-breadcrumb">
+          <strong>{{ user }}/{{ repo }}</strong>
+          <span class="lc-filepath">{{ edit_config.file_path }}</span>
+          {% if edit_config.mode == 'local' %}
+          <span class="lc-badge lc-badge-local" title="Editing local checkout">local</span>
+          {% endif %}
+          <span class="lc-badge lc-badge-new" id="lc-badge-new" {% if not edit_config.is_new %}style="display:none"{% endif %}>new page</span>
+          <span class="lc-badge lc-badge-clean" id="lc-badge-status">saved</span>
+        </div>
+      </div>
+
+      <div class="lc-toolbar-center">
+        <div class="lc-tabs" role="tablist">
+          <button type="button" class="lc-tab active" data-view="edit"><i class="fa fa-th-list"></i> Edit</button>
+          <button type="button" class="lc-tab" data-view="preview"><i class="fa fa-eye"></i> Preview</button>
+          <button type="button" class="lc-tab" data-view="raw"><i class="fa fa-code"></i> Raw HTML</button>
+          <button type="button" class="lc-tab" data-view="diff"><i class="fa fa-exchange"></i> Diff <span id="lc-diff-tab-count"></span></button>
+        </div>
+      </div>
+
+      <div class="lc-toolbar-right">
+        {% if edit_config.can_save_local %}
+        <button type="button" class="lc-btn lc-btn-primary" id="lc-btn-save-local" title="Write index.html to local disk (Ctrl/Cmd+S)">
+          <i class="fa fa-floppy-o"></i> Save Local
+        </button>
+        {% endif %}
+        <button type="button" class="lc-btn" id="lc-btn-copy" title="Copy serialized index.html to clipboard">
+          <i class="fa fa-copy"></i> Copy
+        </button>
+        <button type="button" class="lc-btn" id="lc-btn-download" title="Download index.html">
+          <i class="fa fa-download"></i> Download
+        </button>
+        <button type="button" class="lc-btn lc-btn-github" id="lc-btn-github" title="Copy index.html to clipboard and open GitHub editor">
+          <i class="fa fa-github"></i> Edit on GitHub
+        </button>
+        <button type="button" class="lc-btn" id="lc-btn-new-subpage" title="Create or open another subpage under _site/">
+          <i class="fa fa-plus-square-o"></i> Subpage
+        </button>
+        <button type="button" class="lc-btn lc-btn-danger" id="lc-btn-reset" title="Discard edits and reload original source">
+          <i class="fa fa-undo"></i> Reset
+        </button>
+      </div>
+    </header>
+
+    <div class="lc-banners" id="lc-banners">
+      <div class="lc-banner lc-banner-info" id="lc-draft-banner" style="display:none">
+        <span id="lc-draft-banner-text"></span>
+        <button type="button" class="lc-btn lc-btn-sm" id="lc-btn-discard-draft">Discard draft</button>
+      </div>
+      <div class="lc-banner lc-banner-warn" id="lc-issues-banner" style="display:none">
+        <div><strong><i class="fa fa-exclamation-triangle"></i> Validation warnings (<span id="lc-issues-count">0</span>)</strong></div>
+        <ul id="lc-issues-list"></ul>
+      </div>
+    </div>
+
+    <main class="lc-workspace">
+      <!-- Edit View -->
+      <section class="lc-view-pane active" id="lc-pane-edit">
+        <div class="lc-doc-header">
+          <div class="lc-title-row">
+            <span class="lc-title-label">Title</span>
+            <input type="text" class="lc-title-input" id="lc-title-input" placeholder="Page title (HTML allowed)" />
+          </div>
+          <div class="lc-envelope-toggle">
+            <button type="button" class="lc-btn lc-btn-sm" id="lc-btn-envelope">
+              <i class="fa fa-cog"></i> <span>Template blocks (<span id="lc-envelope-hint">head_extra / body_top_extra</span>)</span>
+            </button>
+          </div>
+          <div class="lc-envelope-drawer" id="lc-envelope-drawer" style="display:none">
+            <label for="lc-envelope-middle">Extra Jinja blocks between <code>title</code> and <code>content</code> (e.g. <code>head_extra</code>, <code>body_top_extra</code>):</label>
+            <div id="lc-envelope-cm-host"></div>
+          </div>
+        </div>
+        <div id="lc-cells-container"></div>
+      </section>
+
+      <!-- Preview View -->
+      <section class="lc-view-pane" id="lc-pane-preview">
+        <h1 id="lc-preview-title"></h1>
+        <div id="lc-preview-body"></div>
+      </section>
+
+      <!-- Raw HTML View -->
+      <section class="lc-view-pane" id="lc-pane-raw">
+        <div class="lc-raw-header">
+          <span>Full Jinja/HTML source for <code>{{ edit_config.file_path }}</code>. Switching back to <strong>Edit</strong> re-parses any edits made here.</span>
+          <button type="button" class="lc-btn lc-btn-sm" id="lc-btn-raw-apply">Apply &amp; return to Edit</button>
+        </div>
+        <div class="lc-raw-cm-wrap" id="lc-raw-cm-host"></div>
+      </section>
+
+      <!-- Diff View -->
+      <section class="lc-view-pane" id="lc-pane-diff">
+        <div class="lc-diff-header">
+          <div>
+            <strong>Unified diff</strong> against original <code>{{ edit_config.file_path }}</code>
+            <span class="lc-diff-stats" id="lc-diff-stats"></span>
+          </div>
+          <button type="button" class="lc-btn lc-btn-sm" id="lc-btn-copy-patch"><i class="fa fa-copy"></i> Copy .patch</button>
+        </div>
+        <div id="lc-diff-empty" class="lc-diff-empty" style="display:none">No changes compared to the original file.</div>
+        <div class="lc-diff-cm-wrap" id="lc-diff-cm-host"></div>
+      </section>
+    </main>
+
+    <!-- New Subpage Modal -->
+    <div class="lc-modal-backdrop" id="lc-subpage-modal">
+      <div class="lc-modal">
+        <h3>Open or create subpage</h3>
+        <p style="margin:0 0 6px; color:#555;">Enter a subpath under <code>.io.livecode.ch/_site/</code> (leave empty for root <code>index.html</code>):</p>
+        <input type="text" id="lc-subpage-input" placeholder="e.g. chapter2 or exercises/part1" />
+        <div class="lc-modal-actions">
+          <button type="button" class="lc-btn" id="lc-subpage-cancel">Cancel</button>
+          <button type="button" class="lc-btn lc-btn-primary" id="lc-subpage-go">Open in Editor</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lc-toast" id="lc-toast" role="status" aria-live="polite"></div>
+
+    <script id="livecode-edit-config" type="application/json">{{ edit_config|tojson }}</script>
+    <script src="/static/livecode-edit-core.js"></script>
+    <script src="/static/livecode-edit.js"></script>
+  </body>
+</html>
