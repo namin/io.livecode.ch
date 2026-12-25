@@ -105,10 +105,11 @@ $(function() {
   $('.save').each(function(i) {
     var save_id = 'save-'+i;
     $(this).append("<i id="+save_id+" class=\"fa fa-floppy-o icon\" title=\"Save snippet edits to permalink\"></i> ");
-    if (/^\/learn\//.test(window.location.pathname)) {
-      var edit_url = window.location.pathname.replace(/^\/learn\//, '/edit/') + window.location.search;
-      $(this).append("<a href=\""+edit_url+"\" class=\"edit-page-link\" title=\"Edit this tutorial page\"><i class=\"fa fa-pencil-square-o icon\"></i></a> ");
-    }
+    // Hidden feature for now: uncomment to show edit shortcut on /learn/ pages
+    // if (/^\/learn\//.test(window.location.pathname)) {
+    //   var edit_url = window.location.pathname.replace(/^\/learn\//, '/edit/') + window.location.search;
+    //   $(this).append("<a href=\""+edit_url+"\" class=\"edit-page-link\" title=\"Edit this tutorial page\"><i class=\"fa fa-pencil-square-o icon\"></i></a> ");
+    // }
     $('#'+save_id).click(function () {
       var fs = {};
       $.each(editors, function (k,v) {
